@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>批次輔導紀錄解析器</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; 
+            padding: 20px; 
+            background-color: #f0f2f5;
+            color: #333;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        h2 { text-align: center; margin: 0 0 15px 0; color: #2c3e50; }
+        .container {
+            display: flex;
+            gap: 20px;
+            flex: 1;
+            min-height: 0; /* 防止內容溢出 */
+        }
+        .left-panel, .right-panel {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+        }
+        .left-panel { flex: 1; }
+        .right-panel { flex: 1.2; }
+        
+        textarea {
+            width: 100%;
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 15px;
+            resize: none;
+            font-family: monospace;
+        }
+        .btn-parse {
+            margin-top: 12px;
+            padding: 12px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .btn-parse:hover { background-color: #2980b9; }
+        
+        .cards-container {
+            flex: 1;
+            overflow-y: auto; /* 學生很多時可以滾動 */
+            padding-right: 5px;
+        }
+        .student-card {
+            background: #f8f9fa;
+            border-left: 5px solid #2ecc71;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            position: relative;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 5px;
+        }
+        .student-name { font-weight: bold; font-size: 16px; color: #2c3e50; }
+        .btn-copy {
+            padding: 6px 12px;
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .btn-copy:hover { background-color: #27ae60; }
+        .card-body {
+            white-space: pre-wrap;
+            font-size: 14px;
+            color: #4a5568;
+            line-height: 1.6;
+        }
+        .placeholder-text {
+            text-align: center;
+            color: #a0aec0;
+            margin-top: 50px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+<h2>📝 補習班學生輔導紀錄批次解析器</h2>
+
+<div class="container">
+    <div class="left-panel">
+        <label style="font-weight:bold; margin-bottom:8px;">請貼上 AI 生成的整串文字：</label>
+        <textarea id="bulkInput" placeholder="在此處貼上文字..."></textarea>
+        <button class="btn-parse" onclick="parseBulkText()">立即解析學生紀錄 ➔</button>
+    </div>
+    
+    <div class="right-panel">
+        <label style="font-weight:bold; margin-bottom:8px;">解析結果（點擊按鈕直接複製各別內容）：</label>
+        <div class="cards-container" id="cardsContainer">
+            <div class="placeholder-text">等待左側輸入資料並解析...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function parseBulkText() {
+        const inputText = document.getElementById('bulkInput').value;
+        const container = document.getElementById('cardsContainer');
+        container.innerHTML = ''; // 清空舊資料
+        
+        if (!inputText.trim()) {
+            container.innerHTML = '<div class="placeholder-text">請先在左側貼上資料。</div>';
+            return;
+        }
+        
+        // 依據三個減號 --- 分割每位學生
+        const blocks = inputText.split('---');
+        let hasValidCard = false;
+        
+        blocks.forEach(block => {
+            const trimmedBlock = block.trim();
+            if (!trimmedBlock) return;
+            
+            // 使用正規表達式抓取 [學生姓名]
+            const nameMatch = trimmedBlock.match(/^\[(.*?)\]/);
+            const studentName = nameMatch ? nameMatch[1] : '未辨識學生';
+            
+            // 移除第一行 [學生姓名] 後，剩下的就是傳給家長的格式內容
+            const parentContent = trimmedBlock.replace(/^\[.*?\]\s*\n*/, '').trim();
+            
+            if (parentContent) {
+                hasValidCard = true;
+                createCard(studentName, parentContent, container);
+            }
+        });
+        
+        if (!hasValidCard) {
+            container.innerHTML = '<div class="placeholder-text">文字格式不符，無法成功解析。</div>';
+        }
+    }
+    
+    function createCard(name, content, container) {
+        const card = document.createElement('div');
+        card.className = 'student-card';
+        
+        card.innerHTML = `
+            <div class="card-header">
+                <span class="student-name">👤 學生：${name}</span>
+                <button class="btn-copy" onclick="copyContent(this)">複製此紀錄</button>
+            </div>
+            <div class="card-body">${content}</div>
+        `;
+        
+        // 將該卡片的純文字內容綁定在按鈕屬性上方便複製
+        card.querySelector('.btn-copy').dataset.text = content;
+        container.appendChild(card);
+    }
+    
+    function copyContent(button) {
+        const textToCopy = button.dataset.text;
+        navigator.clipboard.writeText(textToCopy).then(() => {
+            const originalText = button.innerText;
+            button.innerText = '✅ 已複製';
+            button.style.backgroundColor = '#34495e';
+            setTimeout(() => {
+                button.innerText = originalText;
+                button.style.backgroundColor = '#2ecc71';
+            }, 1200);
+        }).catch(err => {
+            alert('複製失敗，請手動複製。');
+        });
+    }
+</script>
+
+</body>
+</html>
